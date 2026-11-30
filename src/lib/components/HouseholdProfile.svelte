@@ -2,8 +2,6 @@
   import { formatCurrency, formatDollarChange, formatPercentage } from '../utils/formatting.js';
   import { copyHouseholdUrl } from '../utils/clipboard.js';
   import { onMount, onDestroy, tick } from 'svelte';
-  import { tweened } from 'svelte/motion';
-  import { cubicOut } from 'svelte/easing';
   import { getBaselineLabel } from './profileContext.js';
   import { revealProvisionDetails } from './profileDisclosure.js';
   import {
@@ -12,20 +10,6 @@
     getTotalsSplit,
     selectTotalsHeadline
   } from './provisionBreakdown.js';
-
-  // Custom interpolation function for train station board effect
-  function trainStationInterpolate(from, to) {
-    return (t) => {
-      // Add random digits during transition for shuffling effect
-      if (t < 0.7) {
-        const progress = from + (to - from) * t;
-        const randomOffset = (Math.random() - 0.5) * Math.abs(to - from) * 0.5;
-        return progress + randomOffset;
-      }
-      // Settle on the actual value
-      return from + (to - from) * t;
-    };
-  }
 
   export let household = null;
   export let selectedDataset = 'tcja-expiration';
@@ -36,7 +20,6 @@
   let showHouseholdDetails = false;
   let showProvisionDetails = false;
   let provisionDetailsElement = null;
-  let relativeImpactAvailable = true;
 
   async function toggleProvisionDetails(event) {
     const button = event.currentTarget;
@@ -52,42 +35,9 @@
     });
   }
 
-  // Animated values with train station board effect
-  const householdId = tweened(0, {
-    duration: 600,
-    easing: cubicOut,
-    interpolate: trainStationInterpolate
-  });
-  const marketIncome = tweened(0, {
-    duration: 700,
-    easing: cubicOut,
-    interpolate: trainStationInterpolate
-  });
-  const baselineNetIncome = tweened(0, {
-    duration: 750,
-    easing: cubicOut,
-    interpolate: trainStationInterpolate
-  });
-  const obbbaNetIncome = tweened(0, {
-    duration: 800,
-    easing: cubicOut,
-    interpolate: trainStationInterpolate
-  });
-  const absoluteImpact = tweened(0, {
-    duration: 850,
-    easing: cubicOut,
-    interpolate: trainStationInterpolate
-  });
-  const relativeImpact = tweened(0, {
-    duration: 900,
-    easing: cubicOut,
-    interpolate: trainStationInterpolate
-  });
-
   let previousHouseholdId = null;
   let previousDataset = null;
 
-  // Update animated values when household changes or dataset changes
   $: if (
     household &&
     (household.id !== previousHouseholdId || selectedDataset !== previousDataset)
@@ -115,36 +65,24 @@
 
     previousHouseholdId = household.id;
     previousDataset = selectedDataset;
-
-    // If this is the first household, start from random values for dramatic effect
-    if ($householdId === 0) {
-      householdId.set(Math.random() * 40000, { duration: 0 });
-      marketIncome.set(Math.random() * 200000, { duration: 0 });
-      baselineNetIncome.set(Math.random() * 150000, { duration: 0 });
-      obbbaNetIncome.set(Math.random() * 150000, { duration: 0 });
-      absoluteImpact.set((Math.random() - 0.5) * 20000, { duration: 0 });
-      relativeImpact.set((Math.random() - 0.5) * 20, { duration: 0 });
-    }
-
-    // Animate to actual values
-    householdId.set(parseInt(household.id) || 0);
-    marketIncome.set(
-      household['Market Income'] ??
-        household['Gross Income'] ??
-        household['Adjusted Gross Income'] ??
-        0
-    );
-    baselineNetIncome.set(household['Baseline Net Income'] || 0);
-    obbbaNetIncome.set((household['Baseline Net Income'] || 0) + selectTotalsHeadline(household));
-    absoluteImpact.set(selectTotalsHeadline(household));
-    const rawRelativeImpact = household['Percentage change in net income'];
-    relativeImpactAvailable =
-      rawRelativeImpact !== null &&
-      rawRelativeImpact !== undefined &&
-      rawRelativeImpact !== '' &&
-      Number.isFinite(Number(rawRelativeImpact));
-    relativeImpact.set(relativeImpactAvailable ? Number(rawRelativeImpact) : 0);
   }
+
+  $: householdId = parseInt(household?.id) || 0;
+  $: marketIncome =
+    household?.['Market Income'] ??
+    household?.['Gross Income'] ??
+    household?.['Adjusted Gross Income'] ??
+    0;
+  $: baselineNetIncome = household?.['Baseline Net Income'] || 0;
+  $: absoluteImpact = household ? selectTotalsHeadline(household) : 0;
+  $: obbbaNetIncome = baselineNetIncome + absoluteImpact;
+  $: rawRelativeImpact = household?.['Percentage change in net income'];
+  $: relativeImpactAvailable =
+    rawRelativeImpact !== null &&
+    rawRelativeImpact !== undefined &&
+    rawRelativeImpact !== '' &&
+    Number.isFinite(Number(rawRelativeImpact));
+  $: relativeImpact = relativeImpactAvailable ? Number(rawRelativeImpact) : 0;
 
   // State abbreviation to full name mapping
   const stateNames = {
@@ -356,7 +294,7 @@
 {#if household}
   <div class="household-profile">
     <h3>
-      Household #{Math.round($householdId)}
+      Household #{householdId}
       <div class="header-buttons">
         <span class="random-indicator">Random</span>
         <button
@@ -400,7 +338,7 @@
         <div class="detail-item">
           <span class="label">Market income:</span>
           <span class="value value-with-breakdown">
-            {formatCurrency($marketIncome)}
+            {formatCurrency(marketIncome)}
             {#if incomeSources.length > 0}
               <div class="breakdown-tooltip income-sources-tooltip">
                 {#each incomeSources as source}
@@ -465,20 +403,20 @@
       <div class="impact-details">
         <div class="detail-item">
           <span class="label">Household resources under {getBaselineLabel(selectedDataset)}:</span>
-          <span class="value">{formatCurrency($baselineNetIncome)}</span>
+          <span class="value">{formatCurrency(baselineNetIncome)}</span>
         </div>
         <div class="detail-item">
           <span class="label">Household resources under OBBBA:</span>
-          <span class="value">{formatCurrency($obbbaNetIncome)}</span>
+          <span class="value">{formatCurrency(obbbaNetIncome)}</span>
         </div>
         <div class="detail-item impact-headline">
           <span class="label">Change in household resources:</span>
           <span
             class="value impact value-with-breakdown"
-            class:pos={$absoluteImpact > 0}
-            class:neg={$absoluteImpact < 0}
+            class:pos={absoluteImpact > 0}
+            class:neg={absoluteImpact < 0}
           >
-            {formatDollarChange($absoluteImpact)}
+            {formatDollarChange(absoluteImpact)}
             <div class="breakdown-tooltip">
               <div class="breakdown-item">
                 <span class="breakdown-label">Federal tax:</span>
@@ -537,12 +475,8 @@
         </div>
         <div class="detail-item">
           <span class="label">Relative change:</span>
-          <span
-            class="value impact"
-            class:pos={$relativeImpact > 0}
-            class:neg={$relativeImpact < 0}
-          >
-            {relativeImpactAvailable ? formatPercentage($relativeImpact) : 'N/A'}
+          <span class="value impact" class:pos={relativeImpact > 0} class:neg={relativeImpact < 0}>
+            {relativeImpactAvailable ? formatPercentage(relativeImpact) : 'N/A'}
           </span>
         </div>
         {#if showSignConventionNote}
