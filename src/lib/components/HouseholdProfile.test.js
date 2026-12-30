@@ -250,3 +250,51 @@ describe('HouseholdProfile participation labels', () => {
     expect(medicaidProvision.isTaxProvision).toBe(false);
   });
 });
+
+describe('HouseholdProfile ages', () => {
+  function displayedAges(fields) {
+    const household = { 'Age of Head': 32, 'Number of Dependents': 1, ...fields };
+    const { getByText } = render(HouseholdProfile, { props: { household } });
+    return getByText('Ages:').nextElementSibling.textContent.trim();
+  }
+
+  it('includes a newborn after the head', () => {
+    expect(displayedAges({ 'Age of Dependent 1': 0 })).toBe('32, 0');
+  });
+
+  it('lists a newborn after both parents', () => {
+    expect(
+      displayedAges({
+        'Age of Head': 30,
+        'Is Married': true,
+        'Age of Spouse': 25,
+        'Age of Dependent 1': 0
+      })
+    ).toBe('30, 25, 0');
+  });
+
+  it('includes both newborn twins', () => {
+    expect(
+      displayedAges({
+        'Number of Dependents': 2,
+        'Age of Dependent 1': 0,
+        'Age of Dependent 2': 0
+      })
+    ).toBe('32, 0, 0');
+  });
+
+  it('omits a dependent with no age field', () => {
+    expect(displayedAges({})).toBe('32');
+  });
+
+  it('accepts zero as text', () => {
+    expect(displayedAges({ 'Age of Dependent 1': '0' })).toBe('32, 0');
+  });
+
+  it.each([null, '', '  ', 'unknown', -1, NaN, Infinity, 'Infinity', false])(
+    'omits invalid dependent age %o',
+    (age) => {
+      expect(displayedAges({ 'Age of Dependent 1': age })).toBe('32');
+    }
+  );
+});

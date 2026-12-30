@@ -200,7 +200,7 @@
     WY: 'Wyoming'
   };
 
-  // Get ages of all household members
+  // Get ages of members of the first tax unit
   function getHouseholdAges(household) {
     if (!household) return '';
     const ages = [];
@@ -221,8 +221,9 @@
     if (numDependents > 0) {
       // Check for individual dependent ages
       for (let i = 1; i <= numDependents; i++) {
-        const depAge = household[`Age of Dependent ${i}`];
-        if (depAge && depAge > 0) {
+        const rawAge = household[`Age of Dependent ${i}`];
+        const depAge = typeof rawAge === 'string' && rawAge.trim() ? Number(rawAge) : rawAge;
+        if (Number.isFinite(depAge) && depAge >= 0) {
           ages.push(Math.round(depAge));
         }
       }
