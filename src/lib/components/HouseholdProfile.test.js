@@ -73,6 +73,53 @@ beforeAll(() => {
   Element.prototype.scrollIntoView = vi.fn();
 });
 
+it('shows the current household figures without animation frames', async () => {
+  vi.stubGlobal('requestAnimationFrame', () => 0);
+
+  try {
+    const firstHousehold = {
+      id: '41001',
+      'Market Income': 50000,
+      'Baseline Net Income': 40000,
+      'Total change in net income': 2000,
+      'Percentage change in net income': '5'
+    };
+    const secondHousehold = {
+      id: '41002',
+      'Gross Income': 30000,
+      'Baseline Net Income': 25000,
+      'Change in Household Net Income': -1250,
+      'Percentage change in net income': -5
+    };
+    const { getByRole, getByText, rerender } = render(HouseholdProfile, {
+      props: { household: firstHousehold }
+    });
+    const getProfileValue = (text) => getByText(text, { selector: '.value' });
+
+    expect(getByRole('heading', { name: /^Household #41001\b/ })).toBeInTheDocument();
+    expect(getProfileValue('$50,000')).toBeInTheDocument();
+    expect(getProfileValue('$40,000')).toBeInTheDocument();
+    expect(getProfileValue('$42,000')).toBeInTheDocument();
+    expect(getProfileValue('+$2,000')).toBeInTheDocument();
+    expect(getProfileValue('+5.0%')).toBeInTheDocument();
+
+    await rerender({ household: secondHousehold });
+
+    expect(getByRole('heading', { name: /^Household #41002\b/ })).toBeInTheDocument();
+    expect(getProfileValue('$30,000')).toBeInTheDocument();
+    expect(getProfileValue('$25,000')).toBeInTheDocument();
+    expect(getProfileValue('$23,750')).toBeInTheDocument();
+    expect(getProfileValue('-$1,250')).toBeInTheDocument();
+    expect(getProfileValue('-5.0%')).toBeInTheDocument();
+
+    await rerender({ household: { ...secondHousehold, 'Percentage change in net income': '' } });
+
+    expect(getByText('Relative change:').nextElementSibling).toHaveTextContent('N/A');
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 describe('HouseholdProfile headline split', () => {
   it('shows the total taxes and benefits under the change in resources', () => {
     const { container } = render(HouseholdProfile, { props: { household: HOUSEHOLD_1009324 } });
